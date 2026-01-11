@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#12162c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Лови монетки — PWA</title>
+
+  <style>
+    :root{
+      --bg1:#0b0f1e;
+      --bg2:#151a33;
+      --glass: rgba(255,255,255,.08);
+      --stroke: rgba(255,255,255,.14);
+      --text: rgba(255,255,255,.92);
+      --muted: rgba(255,255,255,.65);
+      --good: #2ee59d;
+      --bad: #ff4d4d;
+      --gold:#ffd36a;
+    }
+    *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+    html, body{
+      height:100%;
+      margin:0;
+      background: radial-gradient(1200px 700px at 20% 10%, #26307a 0%, transparent 55%),
+                  radial-gradient(1000px 700px at 80% 20%, #7a2f6a 0%, transparent 55%),
+                  linear-gradient(135deg, var(--bg1), var(--bg2));
+      color:var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+    }
+
+    /* App frame */
+    .app{
+      height:100%;
+      display:flex;
+      flex-direction:column;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .topbar{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      justify-content:space-between;
+      padding:10px 12px;
+      margin:10px;
+      border-radius:18px;
+      background: var(--glass);
+      border:1px solid var(--stroke);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 40px rgba(0,0,0,.28);
+      flex: 0 0 auto;
+    }
+    .left{
+      display:flex;
+      gap:8px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .badge{
+      padding:7px 9px;
+      border-radius:999px;
+      background: rgba(0,0,0,.18);
+      border:1px solid var(--stroke);
+      display:flex;
+      gap:7px;
+      align-items:center;
+      font-weight:750;
+      letter-spacing:.2px;
+      user-select:none;
+      font-size:14px;
+      white-space:nowrap;
+    }
+    .badge small{color:var(--muted); font-weight:650}
+    .btns{
+      display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;
+    }
+    button{
+      appearance:none;
+      border:none;
+      color:var(--text);
+      background: rgba(255,255,255,.10);
+      border:1px solid var(--stroke);
+      padding:10px 12px;
+      border-radius:14px;
+      cursor:pointer;
+      font-weight:800;
+      letter-spacing:.2px;
+      transition: transform .12s ease, background .12s ease;
+      user-select:none;
+      font-size:14px;
+    }
+    button:active{ transform: scale(.98); }
+    button:hover{ background: rgba(255,255,255,.14); }
+
+    .board{
+      position:relative;
+      margin:0 10px 10px;
+      border-radius:22px;
+      overflow:hidden;
+      background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02));
+      border:1px solid var(--stroke);
+      box-shadow: 0 18px 40px rgba(0,0,0,.28);
+      flex: 1 1 auto;
+      min-height: 240px;
+    }
+    canvas{
+      display:block;
+      width:100%;
+      height:100%;
+    }
+
+    /* Mobile controls */
+    .controls{
+      display:flex;
+      gap:10px;
+      justify-content:center;
+      align-items:center;
+      padding:10px;
+      margin:0 10px 12px;
+      border-radius:18px;
+      background: var(--glass);
+      border:1px solid var(--stroke);
+      backdrop-filter: blur(10px);
+      flex: 0 0 auto;
+    }
+    .mbtn{
+      width:72px;
+      height:58px;
+      border-radius:18px;
+      font-size:22px;
+      font-weight:900;
+    }
+    .mbtn.wide{ width:110px; }
+
+    /* Overlay */
+    .overlay{
+      position:absolute;
+      inset:0;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+      pointer-events:none;
+    }
+    .panel{
+      width:min(560px, 96%);
+      border-radius:22px;
+      background: rgba(10,12,22,.62);
+      border:1px solid rgba(255,255,255,.18);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 20px 60px rgba(0,0,0,.45);
+      padding:16px 16px 14px;
+      pointer-events:auto;
+    }
+    .panel h2{margin:0 0 6px; font-size:20px}
+    .panel p{margin:6px 0; color:var(--muted); font-size:14px; line-height:1.35}
+    .row{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      margin-top:12px;
+    }
+    .k{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      min-width:34px;
+      padding:6px 10px;
+      border-radius:10px;
+      background: rgba(255,255,255,.10);
+      border:1px solid rgba(255,255,255,.18);
+      font-weight:900;
+      color:var(--text);
+      font-size:13px;
+    }
+    .mini{
+      font-size:12px;
+      color: rgba(255,255,255,.58);
+      margin-top:10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="left">
+        <div class="badge">💰 <span id="score">0</span> <small>очки</small></div>
+        <div class="badge">❤️ <span id="lives">3</span> <small>жизни</small></div>
+        <div class="badge">⚡ <span id="level">1</span> <small>уровень</small></div>
+      </div>
+      <div class="btns">
+        <button id="btnStart">▶</button>
+        <button id="btnPause">⏸</button>
+        <button id="btnRestart">↻</button>
+        <button id="btnFS">⛶</button>
+      </div>
+    </div>
+
+    <div class="board">
+      <canvas id="c"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="panel">
+          <h2 id="ovTitle">Лови монетки!</h2>
+          <p id="ovText">Собирай 💰 и избегай 💣. Чем выше уровень — тем быстрее падают предметы.</p>
+          <p>
+            Управление: <span class="k">⬅</span> <span class="k">➡</span> (ниже) или <span class="k">A/D</span> на клавиатуре.
+            Пауза: <span class="k">P</span>, Рестарт: <span class="k">R</span>
+          </p>
+          <div class="row">
+            <button id="btnPlayNow">Играть</button>
+            <button id="btnHow">Как играть</button>
+            <button id="btnInstall" style="display:none;">➕ Установить</button>
+          </div>
+          <p id="howText" style="display:none;">
+            Монета 💰 = +10 очков. Звезда ⭐ = +1 жизнь (до 5). Бомба 💣 = −1 жизнь.
+            Игра заканчивается, если жизни = 0.
+          </p>
+          <div class="mini">
+            Android: меню браузера → «Добавить на главный экран». iPhone: Safari → «Поделиться» → «На экран “Домой”».
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="mbtn" id="leftBtn">⬅</button>
+      <button class="mbtn" id="rightBtn">➡</button>
+      <button class="mbtn wide" id="pauseBtn">⏸</button>
+    </div>
+  </div>
+
+  <script>
+    // ---------- PWA: manifest + service worker без отдельных файлов ----------
+    // 1) manifest генерируем "на лету"
+    const manifest = {
+      name: "Лови монетки",
+      short_name: "Монетки",
+      start_url: "./",
+      display: "standalone",
+      background_color: "#0b0f1e",
+      theme_color: "#12162c",
+      orientation: "portrait",
+      icons: [
+        {
+          src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+              <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#26307a"/>
+                  <stop offset="1" stop-color="#7a2f6a"/>
+                </linearGradient>
+              </defs>
+              <rect width="512" height="512" rx="96" fill="url(#g)"/>
+              <circle cx="256" cy="250" r="138" fill="#ffd36a" opacity="0.95"/>
+              <circle cx="256" cy="250" r="170" fill="#ffd36a" opacity="0.18"/>
+              <text x="256" y="285" font-size="140" text-anchor="middle" font-family="system-ui" fill="rgba(0,0,0,0.28)">₸</text>
+            </svg>
+          `),
+          sizes: "512x512",
+          type: "image/svg+xml",
+          purpose: "any maskable"
+        }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = manifestUrl;
+    document.head.appendChild(link);
+
+    // 2) service worker тоже "на лету"
+    if ("serviceWorker" in navigator) {
+      const swCode = `
+        const CACHE = "coins-v1";
+        self.addEventListener("install", (e) => {
+          e.waitUntil((async () => {
+            const cache = await caches.open(CACHE);
+            // Кешируем только текущую страницу — этого достаточно для GitHub Pages single-file
+            await cache.addAll(["./"]);
+            self.skipWaiting();
+          })());
+        });
+        self.addEventListener("activate", (e) => {
+          e.waitUntil((async () => {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => k === CACHE ? null : caches.delete(k)));
+            self.clients.claim();
+          })());
+        });
+        self.addEventListener("fetch", (e) => {
+          e.respondWith((async () => {
+            const cached = await caches.match(e.request, { ignoreSearch: true });
+            if (cached) return cached;
+            try {
+              const fresh = await fetch(e.request);
+              const cache = await caches.open(CACHE);
+              // Кешируем GET (безопасно)
+              if (e.request.method === "GET") cache.put(e.request, fresh.clone());
+              return fresh;
+            } catch (err) {
+              // офлайн fallback
+              const fallback = await caches.match("./", { ignoreSearch: true });
+              return fallback || new Response("Offline", { status: 200, headers: { "Content-Type": "text/plain" } });
+            }
+          })());
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: "text/javascript" });
+      const swUrl = URL.createObjectURL(swBlob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+
+    // install prompt (Android Chrome)
+    let deferredPrompt = null;
+    const btnInstall = document.getElementById("btnInstall");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      btnInstall.style.display = "inline-block";
+    });
+    btnInstall?.addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice.catch(()=>{});
+      deferredPrompt = null;
+      btnInstall.style.display = "none";
+    });
+
+    // ---------- GAME ----------
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d', { alpha: true });
+
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const levelEl = document.getElementById('level');
+
+    const btnStart = document.getElementById('btnStart');
+    const btnPause = document.getElementById('btnPause');
+    const btnRestart = document.getElementById('btnRestart');
+    const btnFS = document.getElementById('btnFS');
+
+    const pauseBtn = document.getElementById('pauseBtn');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+
+    const overlay = document.getElementById('overlay');
+    const ovTitle = document.getElementById('ovTitle');
+    const ovText = document.getElementById('ovText');
+    const btnPlayNow = document.getElementById('btnPlayNow');
+    const btnHow = document.getElementById('btnHow');
+    const howText = document.getElementById('howText');
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const chance = (p) => Math.random() < p;
+
+    const state = {
+      running: false,
+      paused: false,
+      score: 0,
+      lives: 3,
+      level: 1,
+      tick: 0,
+      spawnTimer: 0,
+      spawnEvery: 52,
+      speedBase: 2.2,
+      keys: { left: false, right: false }
+    };
+
+    // Canvas sizing (important for phones)
+    let W = 900, H = 520, DPR = 1, groundY = 0;
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+      W = Math.max(320, Math.floor(rect.width));
+      H = Math.max(320, Math.floor(rect.height));
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      groundY = H - 54;
+      // keep player in bounds
+      player.y = groundY;
+      player.x = clamp(player.x, 10, W - player.w - 10);
+    }
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+    const player = {
+      w: 110,
+      h: 18,
+      x: 100,
+      y: 0,
+      vx: 0,
+      speed: 7.6
+    };
+
+    const items = [];
+    const flashQueue = [];
+
+    function syncHud() {
+      scoreEl.textContent = state.score;
+      livesEl.textContent = state.lives;
+      levelEl.textContent = state.level;
+    }
+
+    function showOverlay(show, title, text) {
+      overlay.style.display = show ? 'flex' : 'none';
+      if (title) ovTitle.textContent = title;
+      if (text) ovText.textContent = text;
+      if (!title && show) ovTitle.textContent = 'Лови монетки!';
+      if (!text && show) ovText.textContent = 'Собирай 💰 и избегай 💣. Чем выше уровень — тем быстрее падают предметы.';
+    }
+
+    function resetGame() {
+      state.running = false;
+      state.paused = false;
+      state.score = 0;
+      state.lives = 3;
+      state.level = 1;
+      state.tick = 0;
+      state.spawnTimer = 0;
+      state.spawnEvery = 52;
+      state.speedBase = 2.2;
+
+      items.length = 0;
+      flashQueue.length = 0;
+
+      player.w = Math.max(96, Math.min(140, Math.floor(W * 0.18)));
+      player.x = W / 2 - player.w / 2;
+      player.y = groundY;
+      player.vx = 0;
+
+      syncHud();
+      showOverlay(true);
+    }
+
+    function startGame() {
+      if (!state.running) {
+        state.running = true;
+        state.paused = false;
+        showOverlay(false);
+      } else if (state.paused) {
+        state.paused = false;
+        showOverlay(false);
+      }
+    }
+
+    function togglePause() {
+      if (!state.running) return;
+      state.paused = !state.paused;
+      if (state.paused) showOverlay(true, 'Пауза', 'Нажми ⏸ или P, чтобы продолжить.');
+      else showOverlay(false);
+      pauseBtn.textContent = state.paused ? '▶' : '⏸';
+    }
+
+    function gameOver() {
+      state.running = false;
+      state.paused = false;
+      pauseBtn.textContent = '⏸';
+      showOverlay(true, 'Игра окончена', `Твои очки: ${state.score}. Нажми ↻, чтобы сыграть снова.`);
+    }
+
+    function levelUpIfNeeded() {
+      const nextLevel = 1 + Math.floor(state.score / 150);
+      if (nextLevel !== state.level) {
+        state.level = nextLevel;
+        state.spawnEvery = Math.max(22, 52 - (state.level - 1) * 4);
+        state.speedBase = 2.2 + (state.level - 1) * 0.35;
+        syncHud();
+      }
+    }
+
+    function spawnItem() {
+      let type = 'coin';
+      if (chance(0.22 + Math.min(0.10, (state.level - 1) * 0.02))) type = 'bomb';
+      else if (chance(0.06)) type = 'star';
+
+      const r = (type === 'bomb') ? 14 : 12;
+      const x = rand(20, W - 20);
+
+      items.push({
+        type,
+        x,
+        y: -20,
+        r,
+        vy: state.speedBase + rand(0.3, 1.4) + (type === 'bomb' ? 0.3 : 0),
+        spin: rand(-0.12, 0.12),
+        a: rand(0, Math.PI * 2),
+      });
+    }
+
+    function collideCircleRect(cx, cy, cr, rx, ry, rw, rh) {
+      const nx = clamp(cx, rx, rx + rw);
+      const ny = clamp(cy, ry, ry + rh);
+      const dx = cx - nx;
+      const dy = cy - ny;
+      return (dx*dx + dy*dy) <= cr*cr;
+    }
+
+    function addScore(pts) {
+      state.score += pts;
+      syncHud();
+      levelUpIfNeeded();
+    }
+    function addLife() {
+      state.lives = Math.min(5, state.lives + 1);
+      syncHud();
+    }
+    function loseLife() {
+      state.lives -= 1;
+      syncHud();
+      if (state.lives <= 0) gameOver();
+    }
+
+    function drawStar(cx, cy, spikes, outerRadius, innerRadius) {
+      let rot = Math.PI / 2 * 3;
+      let x = cx;
+      let y = cy;
+      const step = Math.PI / spikes;
+
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerRadius);
+      for (let i = 0; i < spikes; i++) {
+        x = cx + Math.cos(rot) * outerRadius;
+        y = cy + Math.sin(rot) * outerRadius;
+        ctx.lineTo(x, y);
+        rot += step;
+
+        x = cx + Math.cos(rot) * innerRadius;
+        y = cy + Math.sin(rot) * innerRadius;
+        ctx.lineTo(x, y);
+        rot += step;
+      }
+      ctx.lineTo(cx, cy - outerRadius);
+      ctx.closePath();
+    }
+
+    // roundRect polyfill
+    if (!CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function(x, y, w, h, r) {
+        const min = Math.min(w, h) / 2;
+        r = Math.min(r, min);
+        this.beginPath();
+        this.moveTo(x + r, y);
+        this.arcTo(x + w, y, x + w, y + h, r);
+        this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r);
+        this.arcTo(x, y, x + w, y, r);
+        this.closePath();
+        return this;
+      };
+    }
+
+    function drawBackground() {
+      ctx.clearRect(0, 0, W, H);
+
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, 'rgba(255,255,255,0.06)');
+      g.addColorStop(1, 'rgba(0,0,0,0.10)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+
+      const n = 60;
+      for (let i=0;i<n;i++){
+        const x = (i*97 + state.tick*0.2) % W;
+        const y = (i*53 + state.tick*0.1) % (H-90);
+        const s = 1 + (i%3)*0.7;
+        ctx.globalAlpha = 0.25 + 0.35*Math.sin((state.tick*0.02)+(i));
+        ctx.fillStyle = 'white';
+        ctx.beginPath();
+        ctx.arc(x, y, s, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(0, groundY + player.h, W, H - (groundY + player.h));
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath();
+      ctx.moveTo(0, groundY + player.h);
+      ctx.lineTo(W, groundY + player.h);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.font = '700 13px system-ui';
+      ctx.textAlign = 'left';
+      ctx.fillText('Лови 💰, избегай 💣 — ⏸ пауза, ↻ рестарт', 12, 22);
+      ctx.restore();
+    }
+
+    function drawPlayer() {
+      const rx = player.x, ry = player.y, rw = player.w, rh = player.h;
+
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = 'rgba(46,229,157,1)';
+      ctx.beginPath();
+      ctx.roundRect(rx-10, ry-8, rw+20, rh+16, 14);
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.65;
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(rx+14, ry+6);
+      ctx.lineTo(rx+rw-14, ry+6);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawItem(it) {
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      it.a += it.spin;
+
+      if (it.type === 'coin') {
+        ctx.rotate(it.a);
+        ctx.fillStyle = 'rgba(255,211,106,0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r+6, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,211,106,0.95)';
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.font = 'bold 14px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('₸', 0, 0);
+
+      } else if (it.type === 'bomb') {
+        ctx.rotate(it.a);
+        ctx.fillStyle = 'rgba(255,77,77,0.18)';
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r+7, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(30,30,38,0.95)';
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(it.r*0.2, -it.r*0.9);
+        ctx.quadraticCurveTo(it.r*0.9, -it.r*1.4, it.r*1.2, -it.r*0.9);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,211,106,0.95)';
+        ctx.beginPath();
+        ctx.arc(it.r*1.25, -it.r*0.95, 3, 0, Math.PI*2);
+        ctx.fill();
+
+      } else {
+        ctx.rotate(it.a);
+        ctx.fillStyle = 'rgba(46,229,157,0.18)';
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r+7, 0, Math.PI*2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(46,229,157,0.95)';
+        drawStar(0, 0, 5, it.r, it.r*0.48);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawFlashes(){
+      for (let i = flashQueue.length - 1; i >= 0; i--){
+        const f = flashQueue[i];
+        f.y += f.vy;
+        f.a -= 0.02;
+        ctx.save();
+        ctx.globalAlpha = clamp(f.a, 0, 1);
+        ctx.fillStyle = f.c;
+        ctx.font = '900 18px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(f.t, f.x, f.y);
+        ctx.restore();
+        if (f.a <= 0) flashQueue.splice(i, 1);
+      }
+    }
+
+    function update() {
+      state.tick++;
+
+      if (!state.running || state.paused) {
+        draw();
+        requestAnimationFrame(update);
+        return;
+      }
+
+      const dir = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
+      player.vx = dir * player.speed;
+      player.x = clamp(player.x + player.vx, 10, W - player.w - 10);
+
+      state.spawnTimer++;
+      if (state.spawnTimer >= state.spawnEvery) {
+        state.spawnTimer = 0;
+        spawnItem();
+        if (state.level >= 4 && chance(0.12)) spawnItem();
+      }
+
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.y += it.vy;
+
+        if (collideCircleRect(it.x, it.y, it.r + 2, player.x, player.y, player.w, player.h)) {
+          if (it.type === 'coin') {
+            addScore(10);
+            flashQueue.push({t:'+10', x: it.x, y: it.y, a:1, vy:-0.5, c:'rgba(255,211,106,0.95)'});
+          } else if (it.type === 'star') {
+            addLife();
+            flashQueue.push({t:'+❤️', x: it.x, y: it.y, a:1, vy:-0.5, c:'rgba(46,229,157,0.95)'});
+          } else {
+            loseLife();
+            flashQueue.push({t:'-❤️', x: it.x, y: it.y, a:1, vy:-0.5, c:'rgba(255,77,77,0.95)'});
+          }
+          items.splice(i, 1);
+          continue;
+        }
+        if (it.y > H + 30) items.splice(i, 1);
+      }
+
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    function draw(){
+      drawBackground();
+      for (const it of items) drawItem(it);
+      drawPlayer();
+      drawFlashes();
+    }
+
+    // Controls: keyboard
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') state.keys.left = true;
+      if (k === 'arrowright' || k === 'd') state.keys.right = true;
+      if (k === 'p') togglePause();
+      if (k === 'r') { resize(); resetGame(); }
+      if (k === 'enter' && overlay.style.display !== 'none') startGame();
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'arrowleft' || k === 'a') state.keys.left = false;
+      if (k === 'arrowright' || k === 'd') state.keys.right = false;
+    });
+
+    // Controls: touch hold
+    function bindHold(btn, onDown, onUp) {
+      const down = (ev) => { ev.preventDefault(); onDown(); };
+      const up = (ev) => { ev.preventDefault(); onUp(); };
+      btn.addEventListener('pointerdown', down);
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('pointerleave', up);
+    }
+    bindHold(leftBtn, () => state.keys.left = true, () => state.keys.left = false);
+    bindHold(rightBtn, () => state.keys.right = true, () => state.keys.right = false);
+
+    // Buttons
+    btnStart.addEventListener('click', startGame);
+    btnPlayNow.addEventListener('click', startGame);
+    btnPause.addEventListener('click', togglePause);
+    pauseBtn.addEventListener('click', togglePause);
+    btnRestart.addEventListener('click', () => { resize(); resetGame(); });
+    btnHow.addEventListener('click', () => {
+      howText.style.display = (howText.style.display === 'none') ? 'block' : 'none';
+    });
+
+    // Fullscreen (Android mostly)
+    btnFS.addEventListener('click', async () => {
+      const el = document.documentElement;
+      try{
+        if (!document.fullscreenElement) await el.requestFullscreen();
+        else await document.exitFullscreen();
+      }catch(e){}
+    });
+
+    // Init
+    resize();
+    resetGame();
+    requestAnimationFrame(update);
+  </script>
+</body>
+</html>
